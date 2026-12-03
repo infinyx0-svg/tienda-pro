@@ -12,11 +12,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Replace literal \u{XXXX} escapes with real characters
+      - name: Replace literal unicode escapes with real characters
         run: |
           python3 - <<'PY'
           import re, pathlib
-          pat = re.compile(r'\\u\{([0-9A-Fa-f]{1,6})\}')
+          # Coincide con \u{XXXX}, \\u{XXXX}, etc. (una o varias barras)
+          pat = re.compile(r'\\+u\{([0-9A-Fa-f]{1,6})\}')
           changed = []
           for p in list(pathlib.Path('.').rglob('*.js')):
               if 'node_modules' in p.parts or '.git' in p.parts:
@@ -28,6 +29,14 @@ jobs:
                   changed.append(str(p))
           print('Changed files:', changed)
           PY
+
+      - name: Verify no escapes remain
+        run: |
+          if grep -rn 'u{[0-9A-Fa-f]' --include=*.js . | grep -v node_modules; then
+            echo 'ERROR: quedan escapes unicode literales'
+            exit 1
+          fi
+          echo 'Sin escapes literales'
 
       - name: Commit and push
         run: |
