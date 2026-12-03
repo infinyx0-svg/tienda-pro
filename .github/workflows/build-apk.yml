@@ -1,0 +1,99 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Read version from app.json
+        id: ver
+        run: |
+          V=$(node -p "require('./app.json').expo.version")
+          C=$(node -p "require('./app.json').expo.android.versionCode")
+          echo "version=$V" >> $GITHUB_OUTPUT
+          echo "code=$C" >> $GITHUB_OUTPUT
+          echo "Version $V ($C)"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prebuild Android project
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build release APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon -q
+
+      - name: Locate and rename APK
+        id: apk
+        run: |
+          SRC=$(find android/app/build/outputs/apk/release -name '*.apk' | head -1)
+          if [ -z "$SRC" ]; then echo "No APK found"; exit 1; fi
+          OUT="tienda-pro-${{ steps.ver.outputs.version }}.apk"
+          cp "$SRC" "$OUT"
+          ls -lh "$OUT"
+          echo "path=$OUT" >> $GITHUB_OUTPUT
+          echo "sha=$(sha256sum $OUT | cut -d' ' -f1)" >> $GITHUB_OUTPUT
+          echo "size=$(stat -c%s $OUT)" >> $GITHUB_OUTPUT
+
+      - name: Verify APK is a real APK
+        run: |
+          F="${{ steps.apk.outputs.path }}"
+          file "$F"
+          unzip -l "$F" | grep -q 'AndroidManifest.xml' || (echo 'Not a valid APK'; exit 1)
+          unzip -l "$F" | grep -q 'classes.dex' || (echo 'No dex'; exit 1)
+          echo 'APK structure OK'
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: Tienda Pro ${{ steps.ver.outputs.version }}
+          body: |
+            ## Tienda Pro ${{ steps.ver.outputs.version }}
+
+            App de inventario, ventas y deudas para tienda familiar.
+
+            | Dato | Valor |
+            |---|---|
+            | Version | `${{ steps.ver.outputs.version }}` (versionCode `${{ steps.ver.outputs.code }}`) |
+            | Paquete | `com.tiendapro.app` |
+            | Tamano | ${{ steps.apk.outputs.size }} bytes |
+            | SHA-256 | `${{ steps.apk.outputs.sha }}` |
+            | Requisitos | Android 8.0 (API 26) o superior |
+
+            ### Instalar
+            1. Descarga el APK en el telefono.
+            2. Tocalo y acepta "Permitir instalar apps de esta fuente".
+            3. Instalar. Si Play Protect avisa, "Instalar de todos modos".
+            4. Abre **Tienda Pro**.
+
+            ### Configurar Firebase
+            Abre la app, ve a **Ajustes**, pega tu configuracion de Firebase y pulsa **Guardar y conectar**.
+            Instrucciones completas en el README del repositorio.
+          files: ${{ steps.apk.outputs.path }}
+          make_latest: true
+          overwrite_files: true
