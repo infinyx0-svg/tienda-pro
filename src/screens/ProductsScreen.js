@@ -91,10 +91,10 @@ export default function ProductsScreen() {
   function confirmDelete(p) {
     const doDelete = () => deleteProduct(p.id);
     if (Platform.OS === 'web') {
-      if (window.confirm(`Eliminar "${p.name}"?`)) doDelete();
+      if (window.confirm(`¿Eliminar "${p.name}"?`)) doDelete();
       return;
     }
-    Alert.alert('Eliminar producto', `Seguro que quieres eliminar "${p.name}"?`, [
+    Alert.alert('Eliminar producto', `¿Seguro que quieres eliminar "${p.name}"?`, [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Eliminar', style: 'destructive', onPress: doDelete },
     ]);
@@ -139,14 +139,14 @@ export default function ProductsScreen() {
 
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <Text style={styles.sectionTitle}>Inventario</Text>
-              <Button title="Nuevo" size="sm" onPress={openNew} icon="\uFF0B" />
+              <Button title="Nuevo" size="sm" onPress={openNew} icon="＋" />
             </View>
           </View>
         }
         ListEmptyComponent={
           <EmptyState
             icon="📦"
-            title={search ? 'Sin resultados' : 'Aun no hay productos'}
+            title={search ? 'Sin resultados' : 'Aún no hay productos'}
             subtitle={
               search
                 ? 'Prueba con otro nombre.'
@@ -179,7 +179,7 @@ export default function ProductsScreen() {
                   </View>
                 </View>
                 <Pressable onPress={() => confirmDelete(item)} hitSlop={10} style={styles.trash}>
-                  <Text style={{ fontSize: 16 }}>🗑\uFE0F</Text>
+                  <Text style={{ fontSize: 16 }}>🗑️</Text>
                 </Pressable>
               </Card>
             </Pressable>
@@ -214,9 +214,9 @@ export default function ProductsScreen() {
             )}
           </Pressable>
           <View style={{ flexDirection: 'row', marginTop: 10 }}>
-            <Button title="Galeria" size="sm" variant="soft" onPress={() => choosePhoto(false)} />
+            <Button title="Galería" size="sm" variant="soft" onPress={() => choosePhoto(false)} />
             <View style={{ width: 8 }} />
-            <Button title="Camara" size="sm" variant="soft" onPress={() => choosePhoto(true)} />
+            <Button title="Cámara" size="sm" variant="soft" onPress={() => choosePhoto(true)} />
             {photo ? (
               <>
                 <View style={{ width: 8 }} />
