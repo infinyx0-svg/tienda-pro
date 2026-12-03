@@ -8,9 +8,9 @@ import DebtsScreen from './src/screens/DebtsScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 
 const TABS = [
-  { key: 'products', label: 'Productos', icon: '\u{1F4E6}' },
-  { key: 'sales', label: 'Ventas', icon: '\u{1F9FE}' },
-  { key: 'debts', label: 'Deudas', icon: '\u{1F4B3}' },
+  { key: 'products', label: 'Productos', icon: '📦' },
+  { key: 'sales', label: 'Ventas', icon: '🧾' },
+  { key: 'debts', label: 'Deudas', icon: '💳' },
   { key: 'settings', label: 'Ajustes', icon: '\u2699\uFE0F' },
 ];
 
@@ -21,7 +21,7 @@ function Shell() {
   if (!ready) {
     return (
       <View style={[styles.root, { alignItems: 'center', justifyContent: 'center' }]}>
-        <Text style={{ fontSize: 34, marginBottom: 10 }}>\u{1F3EA}</Text>
+        <Text style={{ fontSize: 34, marginBottom: 10 }}>🏪</Text>
         <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }}>Cargando Tienda Pro...</Text>
       </View>
     );
@@ -34,7 +34,7 @@ function Shell() {
       <View style={styles.header}>
         <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
           <View style={styles.logo}>
-            <Text style={{ fontSize: 17 }}>\u{1F3EA}</Text>
+            <Text style={{ fontSize: 17 }}>🏪</Text>
           </View>
           <View style={{ marginLeft: 10, flex: 1 }}>
             <Text style={styles.storeName} numberOfLines={1}>

@@ -128,7 +128,7 @@ export default function ProductsScreen() {
             </View>
 
             <View style={styles.searchWrap}>
-              <Text style={{ fontSize: 15, color: colors.textFaint, marginRight: 8 }}>\u{1F50D}</Text>
+              <Text style={{ fontSize: 15, color: colors.textFaint, marginRight: 8 }}>🔍</Text>
               <Field
                 value={search}
                 onChangeText={setSearch}
@@ -145,7 +145,7 @@ export default function ProductsScreen() {
         }
         ListEmptyComponent={
           <EmptyState
-            icon="\u{1F4E6}"
+            icon="📦"
             title={search ? 'Sin resultados' : 'Aun no hay productos'}
             subtitle={
               search
@@ -166,7 +166,7 @@ export default function ProductsScreen() {
                   <Image source={{ uri: item.photo }} style={styles.thumb} />
                 ) : (
                   <View style={[styles.thumb, styles.thumbEmpty]}>
-                    <Text style={{ fontSize: 22 }}>\u{1F4E6}</Text>
+                    <Text style={{ fontSize: 22 }}>📦</Text>
                   </View>
                 )}
                 <View style={{ flex: 1, marginLeft: 12 }}>
@@ -179,7 +179,7 @@ export default function ProductsScreen() {
                   </View>
                 </View>
                 <Pressable onPress={() => confirmDelete(item)} hitSlop={10} style={styles.trash}>
-                  <Text style={{ fontSize: 16 }}>\u{1F5D1}\uFE0F</Text>
+                  <Text style={{ fontSize: 16 }}>🗑\uFE0F</Text>
                 </Pressable>
               </Card>
             </Pressable>
@@ -206,7 +206,7 @@ export default function ProductsScreen() {
               <Image source={{ uri: photo }} style={styles.photoImg} />
             ) : (
               <View style={{ alignItems: 'center' }}>
-                <Text style={{ fontSize: 30 }}>\u{1F4F7}</Text>
+                <Text style={{ fontSize: 30 }}>📷</Text>
                 <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 6, fontWeight: '600' }}>
                   Agregar foto
                 </Text>

@@ -121,7 +121,7 @@ export default function DebtsScreen() {
         }
         ListEmptyComponent={
           <EmptyState
-            icon="\u{1F4B3}"
+            icon="💳"
             title={filter === 'paid' ? 'Sin deudas pagadas' : 'Sin deudas anotadas'}
             subtitle="Anota quien te debe, cuanto y por que. Queda en una lista aparte."
             action={filter !== 'paid' ? <Button title="Anotar deuda" onPress={openNew} /> : null}
@@ -157,7 +157,7 @@ export default function DebtsScreen() {
                 </Pressable>
               </View>
               <Pressable onPress={() => confirmDelete(item)} hitSlop={8} style={{ padding: 6, marginLeft: 4 }}>
-                <Text style={{ fontSize: 13 }}>\u{1F5D1}\uFE0F</Text>
+                <Text style={{ fontSize: 13 }}>🗑\uFE0F</Text>
               </Pressable>
             </Card>
           </Pressable>

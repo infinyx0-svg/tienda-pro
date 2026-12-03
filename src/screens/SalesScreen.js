@@ -222,7 +222,7 @@ export default function SalesScreen() {
 
           {cart.length === 0 ? (
             <View style={{ paddingVertical: 22, alignItems: 'center' }}>
-              <Text style={{ fontSize: 30, marginBottom: 8 }}>\u{1F6D2}</Text>
+              <Text style={{ fontSize: 30, marginBottom: 8 }}>🛒</Text>
               <Text style={{ color: colors.textMuted, fontSize: 13, textAlign: 'center' }}>
                 El carrito esta vacio. Agrega productos para armar la venta.
               </Text>
@@ -235,7 +235,7 @@ export default function SalesScreen() {
                     <Image source={{ uri: item.photo }} style={styles.cartThumb} />
                   ) : (
                     <View style={[styles.cartThumb, styles.cartThumbEmpty]}>
-                      <Text style={{ fontSize: 14 }}>\u{1F4E6}</Text>
+                      <Text style={{ fontSize: 14 }}>📦</Text>
                     </View>
                   )}
                   <View style={{ flex: 1, marginLeft: 10 }}>
@@ -300,7 +300,7 @@ export default function SalesScreen() {
 
         <Text style={styles.sectionTitle}>Historial de ventas</Text>
         {sales.length === 0 ? (
-          <EmptyState icon="\u{1F9FE}" title="Sin ventas registradas" subtitle="Cuando registres una venta aparecera aqui con su factura." />
+          <EmptyState icon="🧾" title="Sin ventas registradas" subtitle="Cuando registres una venta aparecera aqui con su factura." />
         ) : (
           sales.map((s) => (
             <Card key={s.id} style={{ marginBottom: 10 }}>
@@ -317,7 +317,7 @@ export default function SalesScreen() {
                   </Text>
                 </View>
                 <Pressable onPress={() => confirmDeleteSale(s)} hitSlop={8} style={{ padding: 6 }}>
-                  <Text style={{ fontSize: 14 }}>\u{1F5D1}\uFE0F</Text>
+                  <Text style={{ fontSize: 14 }}>🗑\uFE0F</Text>
                 </Pressable>
               </View>
               <View style={{ flexDirection: 'row', marginTop: 12 }}>
@@ -333,7 +333,7 @@ export default function SalesScreen() {
       <Sheet visible={pickerOpen} onClose={() => setPickerOpen(false)} title="Agregar productos">
         <Field value={search} onChangeText={setSearch} placeholder="Buscar producto..." />
         {filteredProducts.length === 0 ? (
-          <EmptyState icon="\u{1F4E6}" title="Sin productos" subtitle="Primero agrega productos en la pestana Productos." />
+          <EmptyState icon="📦" title="Sin productos" subtitle="Primero agrega productos en la pestana Productos." />
         ) : (
           filteredProducts.map((p) => (
             <Pressable
@@ -345,7 +345,7 @@ export default function SalesScreen() {
                 <Image source={{ uri: p.photo }} style={styles.pickThumb} />
               ) : (
                 <View style={[styles.pickThumb, styles.cartThumbEmpty]}>
-                  <Text style={{ fontSize: 15 }}>\u{1F4E6}</Text>
+                  <Text style={{ fontSize: 15 }}>📦</Text>
                 </View>
               )}
               <View style={{ flex: 1, marginLeft: 10 }}>
