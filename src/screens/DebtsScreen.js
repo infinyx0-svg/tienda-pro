@@ -1,168 +1,270 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, Pressable, Alert, Platform } from 'react-native';
+import { View, Text, ScrollView, Pressable, Alert, Platform } from 'react-native';
 import { useStore } from '../lib/StoreContext';
-import { colors, radius } from '../theme';
-import { Card, Button, Field, Badge, EmptyState, Sheet, Divider } from '../components/ui';
-import { money, num, dateLabel } from '../lib/format';
+import { useTheme } from '../lib/ThemeContext';
+import { Button, Card, Field, EmptyState, Sheet } from '../components/ui';
+import { money, num } from '../lib/format';
+import { buildDebtsHTML, printHTML, sharePDF } from '../lib/pdf';
+import { radius } from '../theme';
 
 export default function DebtsScreen() {
-  const { debts, addDebt, updateDebt, deleteDebt, currency } = useStore();
+  const { debts, addDebt, updateDebt, deleteDebt, store } = useStore();
+  const { theme } = useTheme();
+
   const [sheet, setSheet] = useState(false);
   const [editing, setEditing] = useState(null);
   const [person, setPerson] = useState('');
-  const [amount, setAmount] = useState('');
-  const [note, setNote] = useState('');
+  const [product, setProduct] = useState('');
+  const [qty, setQty] = useState('1');
+  const [total, setTotal] = useState('');
   const [saving, setSaving] = useState(false);
-  const [filter, setFilter] = useState('pending');
+  const [err, setErr] = useState(null);
 
-  const pending = useMemo(() => debts.filter((d) => !d.paid), [debts]);
-  const paid = useMemo(() => debts.filter((d) => d.paid), [debts]);
-
-  const totalPending = useMemo(() => pending.reduce((a, d) => a + num(d.amount), 0), [pending]);
-  const totalPaid = useMemo(() => paid.reduce((a, d) => a + num(d.amount), 0), [paid]);
-
-  const list = filter === 'pending' ? pending : filter === 'paid' ? paid : debts;
+  const grandTotal = useMemo(() => debts.reduce((a, d) => a + num(d.total), 0), [debts]);
+  const grandQty = useMemo(() => debts.reduce((a, d) => a + num(d.qty), 0), [debts]);
 
   function openNew() {
     setEditing(null);
     setPerson('');
-    setAmount('');
-    setNote('');
+    setProduct('');
+    setQty('1');
+    setTotal('');
+    setErr(null);
     setSheet(true);
   }
 
   function openEdit(d) {
     setEditing(d);
     setPerson(d.person || '');
-    setAmount(String(d.amount ?? ''));
-    setNote(d.note || '');
+    setProduct(d.product || '');
+    setQty(String(d.qty ?? 1));
+    setTotal(String(d.total ?? ''));
+    setErr(null);
     setSheet(true);
   }
 
   async function save() {
-    if (!person.trim()) {
-      Alert.alert('Falta el nombre', 'Escribe el nombre de la persona.');
+    setErr(null);
+    if (!product.trim()) {
+      setErr('Escribe el producto.');
       return;
     }
     setSaving(true);
-    const data = { person: person.trim(), amount: num(amount), note: note.trim() };
     try {
+      const data = { product, qty: num(qty), total: num(total), person };
       if (editing) await updateDebt(editing.id, data);
-      else await addDebt({ ...data, paid: false });
+      else await addDebt(data);
       setSheet(false);
     } catch (e) {
-      Alert.alert('Error', 'No se pudo guardar la deuda.');
+      setErr(e?.message || 'No se pudo guardar la deuda.');
     } finally {
       setSaving(false);
     }
   }
 
-  async function togglePaid(d) {
-    try {
-      await updateDebt(d.id, { paid: !d.paid, paidAt: !d.paid ? new Date().toISOString() : null });
-    } catch (e) {
-      Alert.alert('Error', 'No se pudo actualizar.');
-    }
-  }
-
   function confirmDelete(d) {
-    const doDelete = () => deleteDebt(d.id);
+    const doIt = () => deleteDebt(d.id);
     if (Platform.OS === 'web') {
-      if (window.confirm(`Eliminar la deuda de "${d.person}"?`)) doDelete();
+      if (window.confirm(`¿Eliminar "${d.product}"?`)) doIt();
       return;
     }
-    Alert.alert('Eliminar deuda', `Eliminar la deuda de "${d.person}"?`, [
+    Alert.alert('Eliminar deuda', `¿Eliminar "${d.product}"?`, [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Eliminar', style: 'destructive', onPress: doDelete },
+      { text: 'Eliminar', style: 'destructive', onPress: doIt },
     ]);
   }
 
+  const html = () =>
+    buildDebtsHTML({
+      debts,
+      store: {
+        name: store.name,
+        logo: store.logo,
+        currency: store.currency,
+        accentColor: theme.primary,
+        stripeColor: theme.stripe,
+      },
+      title: 'LISTA DE DEUDAS',
+    });
+
+  async function doPrint() {
+    try {
+      await printHTML(html());
+    } catch (e) {
+      Alert.alert('No se pudo imprimir', e?.message || 'Revisa la impresora.');
+    }
+  }
+
+  async function doPDF() {
+    try {
+      await sharePDF(html(), 'deudas');
+    } catch (e) {
+      Alert.alert('No se pudo generar el PDF', e?.message || 'Intenta de nuevo.');
+    }
+  }
+
   return (
-    <View style={styles.root}>
-      <FlatList
-        data={list}
-        keyExtractor={(i) => i.id}
-        contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
-        ListHeaderComponent={
-          <View>
-            <Card style={{ marginBottom: 14, backgroundColor: colors.primary, borderColor: colors.primary }}>
-              <Text style={{ fontSize: 10, fontWeight: '800', color: 'rgba(255,255,255,0.75)', letterSpacing: 1 }}>
-                TOTAL POR COBRAR
-              </Text>
-              <Text style={{ fontSize: 30, fontWeight: '800', color: colors.white, marginTop: 6 }}>
-                {money(totalPending, currency)}
-              </Text>
-              <Text style={{ fontSize: 12, color: 'rgba(255,255,255,0.8)', marginTop: 4 }}>
-                {pending.length} deuda(s) pendiente(s) - {money(totalPaid, currency)} ya cobrado
-              </Text>
-            </Card>
+    <View style={{ flex: 1, backgroundColor: theme.bg }}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
+        <Card style={{ marginBottom: 14, backgroundColor: theme.primary, borderColor: theme.primary }}>
+          <Text style={{ fontSize: 10, fontWeight: '800', color: 'rgba(255,255,255,0.75)', letterSpacing: 1.2 }}>
+            TOTAL EN DEUDAS
+          </Text>
+          <Text style={{ fontSize: 32, fontWeight: '800', color: '#fff', marginTop: 6 }}>
+            {money(grandTotal, store.currency)}
+          </Text>
+          <Text style={{ fontSize: 12, color: 'rgba(255,255,255,0.85)', marginTop: 4 }}>
+            {debts.length} producto(s) · {grandQty} unidades
+          </Text>
 
-            <View style={styles.tabs}>
-              {[
-                { k: 'pending', t: `Pendientes (${pending.length})` },
-                { k: 'paid', t: `Pagadas (${paid.length})` },
-                { k: 'all', t: 'Todas' },
-              ].map((tab) => (
-                <Pressable
-                  key={tab.k}
-                  onPress={() => setFilter(tab.k)}
-                  style={[styles.tab, filter === tab.k && styles.tabActive]}
-                >
-                  <Text style={[styles.tabText, filter === tab.k && styles.tabTextActive]}>{tab.t}</Text>
-                </Pressable>
-              ))}
-            </View>
-
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <Text style={styles.sectionTitle}>Deudas</Text>
-              <Button title="Nueva" size="sm" onPress={openNew} icon="\uFF0B" />
-            </View>
+          <View style={{ flexDirection: 'row', marginTop: 14 }}>
+            <Button
+              title="Imprimir"
+              size="sm"
+              variant="outline"
+              onPress={doPrint}
+              style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.16)', borderColor: 'rgba(255,255,255,0.4)' }}
+              textStyle={{ color: '#fff' }}
+            />
+            <View style={{ width: 10 }} />
+            <Button
+              title="Guardar PDF"
+              size="sm"
+              variant="outline"
+              onPress={doPDF}
+              style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.16)', borderColor: 'rgba(255,255,255,0.4)' }}
+              textStyle={{ color: '#fff' }}
+            />
           </View>
-        }
-        ListEmptyComponent={
+        </Card>
+
+        <View
+          style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}
+        >
+          <Text style={{ fontSize: 16, fontWeight: '800', color: theme.text }}>Deudas anotadas</Text>
+          <Button title="Nueva" size="sm" variant="soft" onPress={openNew} icon="＋" />
+        </View>
+
+        {debts.length === 0 ? (
           <EmptyState
             icon="💳"
-            title={filter === 'paid' ? 'Sin deudas pagadas' : 'Sin deudas anotadas'}
-            subtitle="Anota quien te debe, cuanto y por que. Queda en una lista aparte."
-            action={filter !== 'paid' ? <Button title="Anotar deuda" onPress={openNew} /> : null}
+            title="Sin deudas anotadas"
+            subtitle="Anota producto, cantidad y total de lo que te deben. Puedes imprimirlo o guardarlo en PDF con el diseño de tu tienda."
+            action={<Button title="Anotar deuda" onPress={openNew} />}
           />
-        }
-        renderItem={({ item }) => (
-          <Pressable onPress={() => openEdit(item)} style={({ pressed }) => [{ opacity: pressed ? 0.9 : 1 }]}>
-            <Card style={[styles.row, item.paid && { opacity: 0.65 }]}>
-              <View style={[styles.avatar, { backgroundColor: item.paid ? colors.successSoft : colors.dangerSoft }]}>
-                <Text style={{ fontSize: 16, fontWeight: '800', color: item.paid ? colors.success : colors.danger }}>
-                  {(item.person || '?').charAt(0).toUpperCase()}
-                </Text>
-              </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={[styles.person, item.paid && { textDecorationLine: 'line-through' }]} numberOfLines={1}>
-                  {item.person}
-                </Text>
-                {item.note ? (
-                  <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 2 }} numberOfLines={2}>
-                    {item.note}
+        ) : (
+          <Card style={{ padding: 0, overflow: 'hidden' }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                backgroundColor: theme.primarySoft,
+                paddingHorizontal: 12,
+                paddingVertical: 9,
+              }}
+            >
+              <Text style={{ flex: 1, fontSize: 10, fontWeight: '800', color: theme.primary, letterSpacing: 0.6 }}>
+                PRODUCTO
+              </Text>
+              <Text
+                style={{
+                  width: 46,
+                  textAlign: 'center',
+                  fontSize: 10,
+                  fontWeight: '800',
+                  color: theme.primary,
+                  letterSpacing: 0.6,
+                }}
+              >
+                CANT.
+              </Text>
+              <Text
+                style={{
+                  width: 88,
+                  textAlign: 'right',
+                  fontSize: 10,
+                  fontWeight: '800',
+                  color: theme.primary,
+                  letterSpacing: 0.6,
+                }}
+              >
+                TOTAL
+              </Text>
+              <View style={{ width: 24 }} />
+            </View>
+
+            {debts.map((d, i) => (
+              <Pressable
+                key={d.id}
+                onPress={() => openEdit(d)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  paddingHorizontal: 12,
+                  paddingVertical: 11,
+                  backgroundColor: i % 2 === 1 ? theme.stripe : theme.surface,
+                  borderTopWidth: 1,
+                  borderTopColor: theme.border,
+                }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13.5, fontWeight: '700', color: theme.text }} numberOfLines={1}>
+                    {d.product}
                   </Text>
-                ) : null}
-                <Text style={{ fontSize: 11, color: colors.textFaint, marginTop: 3 }}>
-                  {dateLabel(item.createdAt)}
+                  {d.person ? (
+                    <Text style={{ fontSize: 10.5, color: theme.textFaint, marginTop: 2 }}>{d.person}</Text>
+                  ) : null}
+                </View>
+                <Text style={{ width: 46, textAlign: 'center', fontSize: 13, color: theme.text }}>{d.qty}</Text>
+                <Text style={{ width: 88, textAlign: 'right', fontSize: 13.5, fontWeight: '800', color: theme.text }}>
+                  {money(d.total, store.currency)}
                 </Text>
-              </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={[styles.amount, { color: item.paid ? colors.success : colors.danger }]}>
-                  {money(item.amount, currency)}
-                </Text>
-                <Pressable onPress={() => togglePaid(item)} hitSlop={8} style={{ marginTop: 6 }}>
-                  <Badge text={item.paid ? 'Pagada' : 'Pendiente'} tone={item.paid ? 'success' : 'danger'} />
+                <Pressable onPress={() => confirmDelete(d)} hitSlop={8} style={{ width: 24, alignItems: 'flex-end' }}>
+                  <Text style={{ fontSize: 12, color: theme.textFaint }}>✕</Text>
                 </Pressable>
-              </View>
-              <Pressable onPress={() => confirmDelete(item)} hitSlop={8} style={{ padding: 6, marginLeft: 4 }}>
-                <Text style={{ fontSize: 13 }}>🗑\uFE0F</Text>
               </Pressable>
-            </Card>
-          </Pressable>
+            ))}
+
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                paddingHorizontal: 12,
+                paddingVertical: 12,
+                backgroundColor: theme.primary,
+              }}
+            >
+              <Text style={{ flex: 1, fontSize: 12, fontWeight: '800', color: '#fff', letterSpacing: 0.6 }}>
+                TOTAL GENERAL
+              </Text>
+              <Text style={{ fontSize: 15, fontWeight: '800', color: '#fff' }}>
+                {money(grandTotal, store.currency)}
+              </Text>
+            </View>
+          </Card>
         )}
-      />
+      </ScrollView>
+
+      <Pressable
+        onPress={openNew}
+        style={{
+          position: 'absolute',
+          right: 18,
+          bottom: 22,
+          backgroundColor: theme.primary,
+          borderRadius: 28,
+          paddingHorizontal: 20,
+          paddingVertical: 15,
+          flexDirection: 'row',
+          alignItems: 'center',
+          shadowColor: theme.shadowColor,
+          shadowOpacity: 0.3,
+          shadowRadius: 12,
+          shadowOffset: { width: 0, height: 6 },
+          elevation: 8,
+        }}
+      >
+        <Text style={{ color: '#fff', fontSize: 16, fontWeight: '800' }}>＋ Anotar deuda</Text>
+      </Pressable>
 
       <Sheet
         visible={sheet}
@@ -170,52 +272,36 @@ export default function DebtsScreen() {
         title={editing ? 'Editar deuda' : 'Nueva deuda'}
         footer={<Button title={editing ? 'Guardar cambios' : 'Anotar deuda'} onPress={save} loading={saving} size="lg" />}
       >
-        <Field label="NOMBRE DE LA PERSONA" value={person} onChangeText={setPerson} placeholder="Ej: Maria Gonzalez" />
-        <Field
-          label={`MONTO (${currency})`}
-          value={amount}
-          onChangeText={setAmount}
-          placeholder="0.00"
-          keyboardType="decimal-pad"
-        />
-        <Field
-          label="NOTA (OPCIONAL)"
-          value={note}
-          onChangeText={setNote}
-          placeholder="Ej: fiado del 12/03, 2 harinas"
-          multiline
-        />
-        {editing ? (
-          <Button
-            title={editing.paid ? 'Marcar como pendiente' : 'Marcar como pagada'}
-            variant="soft"
-            onPress={() => {
-              togglePaid(editing);
-              setSheet(false);
-            }}
+        <Field label="PRODUCTO" value={product} onChangeText={setProduct} placeholder="Ej: 2 panes, 1 arroz" autoFocus />
+        <View style={{ flexDirection: 'row' }}>
+          <Field
+            label="CANTIDAD"
+            value={qty}
+            onChangeText={setQty}
+            keyboardType="number-pad"
+            style={{ flex: 1, marginRight: 10 }}
           />
+          <Field
+            label={`TOTAL (${store.currency})`}
+            value={total}
+            onChangeText={setTotal}
+            keyboardType="decimal-pad"
+            placeholder="0.00"
+            style={{ flex: 1.4 }}
+          />
+        </View>
+        <Field
+          label="PERSONA (OPCIONAL)"
+          value={person}
+          onChangeText={setPerson}
+          placeholder="Ej: Doña Marta"
+        />
+        {err ? (
+          <View style={{ backgroundColor: theme.dangerSoft, padding: 11, borderRadius: radius.sm }}>
+            <Text style={{ fontSize: 12, color: theme.danger }}>{err}</Text>
+          </View>
         ) : null}
       </Sheet>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  tabs: {
-    flexDirection: 'row',
-    backgroundColor: colors.surfaceAlt,
-    borderRadius: radius.md,
-    padding: 4,
-    marginBottom: 16,
-  },
-  tab: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: radius.sm },
-  tabActive: { backgroundColor: colors.surface },
-  tabText: { fontSize: 12, fontWeight: '700', color: colors.textMuted },
-  tabTextActive: { color: colors.primary },
-  sectionTitle: { fontSize: 16, fontWeight: '800', color: colors.text },
-  row: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, padding: 12 },
-  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  person: { fontSize: 15, fontWeight: '700', color: colors.text },
-  amount: { fontSize: 15, fontWeight: '800' },
-});

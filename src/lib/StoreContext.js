@@ -1,222 +1,421 @@
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useCallback,
+} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { KEYS, getItem, setItem } from './storage';
-import { firebaseConfig as bundledConfig, defaultStoreId } from '../firebaseConfig';
+import { KEYS, getItem, setItem, removeItem } from './storage';
 import {
-  initFirebase,
   isConfigured,
-  ensureAuth,
+  initFirebase,
+  watchAuth,
+  signInWithGoogle,
+  logout as fbLogout,
+  subscribeStore,
+  getStore,
+  createStore,
+  updateStore,
   subscribeCollection,
   addDocTo,
   updateDocIn,
   deleteDocIn,
-  setStoreMeta,
 } from './firebase';
-import { uid } from './format';
+import { uid, makeStoreCode, todayKey } from './format';
 
 const StoreCtx = createContext(null);
 
-const LOCAL_KEYS = {
-  products: KEYS.localProducts,
-  sales: KEYS.localSales,
-  debts: KEYS.localDebts,
+const DEFAULT_STORE = {
+  name: 'Mi Tienda',
+  accent: 'indigo',
+  mode: 'light',
+  logo: null,
+  currency: 'Bs',
+  hostUid: null,
+  members: {},
+  code: null,
 };
 
 export function StoreProvider({ children }) {
   const [ready, setReady] = useState(false);
-  const [config, setConfig] = useState(bundledConfig);
-  const [storeId, setStoreId] = useState(defaultStoreId);
-  const [storeName, setStoreName] = useState('Mi Tienda');
-  const [currency, setCurrency] = useState('Bs');
+  const [user, setUser] = useState(null); // { uid, name, email, photo }
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState(null);
+
+  const [storeId, setStoreId] = useState(null);
+  const [store, setStore] = useState(DEFAULT_STORE);
   const [online, setOnline] = useState(false);
   const [connError, setConnError] = useState(null);
 
-  const [products, setProducts] = useState([]);
-  const [sales, setSales] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [records, setRecords] = useState([]);
   const [debts, setDebts] = useState([]);
 
   const unsubs = useRef([]);
-  const localRef = useRef({ products: [], sales: [], debts: [] });
+  const localRef = useRef({ categories: [], records: [], debts: [] });
+  const demoMode = !isConfigured();
 
-  // ---- carga inicial de preferencias ----
+  // ---------- arranque ----------
   useEffect(() => {
     (async () => {
-      const savedCfg = await getItem(KEYS.firebase, null);
-      const savedStore = await getItem(KEYS.storeId, defaultStoreId);
-      const savedName = await getItem(KEYS.storeName, 'Mi Tienda');
-      const savedCur = await getItem(KEYS.currency, 'Bs');
-      const cfg = isConfigured(savedCfg) ? savedCfg : bundledConfig;
-      setConfig(cfg);
-      setStoreId(savedStore || defaultStoreId);
-      setStoreName(savedName || 'Mi Tienda');
-      setCurrency(savedCur || 'Bs');
-      setReady(true);
+      if (demoMode) {
+        // Modo demo: el usuario solo existe si ya pulsó "Entrar" (así se ve el login).
+        const saved = await getItem(KEYS.demoUser, null);
+        if (!saved) {
+          setUser(null);
+          setReady(true);
+          return;
+        }
+        const u = saved;
+        setUser(u);
+        // Solo hay tienda si el usuario ya la creó (si no, se muestra el onboarding).
+        const savedStore = await getItem(KEYS.localStore, null);
+        const sid = await getItem(KEYS.storeId, null);
+        if (savedStore && sid) {
+          setStoreId(sid);
+          setStore({ ...DEFAULT_STORE, ...savedStore, hostUid: u.uid });
+        } else {
+          setStoreId(null);
+          setStore({ ...DEFAULT_STORE, hostUid: u.uid });
+        }
+        setReady(true);
+        return;
+      }
+
+      const fb = initFirebase();
+      if (!fb) {
+        setConnError('No se pudo iniciar Firebase. Revisa src/firebaseConfig.js.');
+        setReady(true);
+        return;
+      }
+      const unsub = watchAuth(async (fbUser) => {
+        if (!fbUser) {
+          setUser(null);
+          setStoreId(null);
+          setReady(true);
+          return;
+        }
+        setUser({
+          uid: fbUser.uid,
+          name: fbUser.displayName || (fbUser.email || '').split('@')[0] || 'Usuario',
+          email: fbUser.email || '',
+          photo: fbUser.photoURL || null,
+        });
+        const sid = await getItem(KEYS.storeId, null);
+        setStoreId(sid || null);
+        setReady(true);
+      });
+      unsubs.current.push(unsub);
     })();
-  }, []);
 
-  const persistLocal = useCallback(async (name, rows) => {
-    localRef.current[name] = rows;
-    await AsyncStorage.setItem(LOCAL_KEYS[name], JSON.stringify(rows));
-  }, []);
+    return () => {
+      unsubs.current.forEach((u) => u && u());
+      unsubs.current = [];
+    };
+  }, [demoMode]);
 
-  // ---- conexion: Firebase si hay config, si no local ----
+  // ---------- suscripción a la tienda ----------
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !storeId) return;
 
-    unsubs.current.forEach((u) => u && u());
-    unsubs.current = [];
-
-    const configured = isConfigured(config);
-
-    if (!configured) {
+    if (demoMode) {
       setOnline(false);
-      setConnError(null);
       (async () => {
-        const p = await getItem(LOCAL_KEYS.products, []);
-        const s = await getItem(LOCAL_KEYS.sales, []);
-        const d = await getItem(LOCAL_KEYS.debts, []);
-        localRef.current = { products: p, sales: s, debts: d };
-        setProducts(p);
-        setSales(s);
+        const c = await getItem(KEYS.localCategories, []);
+        const r = await getItem(KEYS.localRecords, []);
+        const d = await getItem(KEYS.localDebts, []);
+        localRef.current = { categories: c, records: r, debts: d };
+        setCategories(c);
+        setRecords(r);
         setDebts(d);
       })();
       return;
     }
 
-    const fb = initFirebase(config);
-    if (!fb) {
-      setOnline(false);
-      setConnError('No se pudo iniciar Firebase. Revisa la configuracion.');
-      return;
-    }
-
-    let cancelled = false;
-    (async () => {
-      await ensureAuth();
-      if (cancelled) return;
-      setOnline(true);
-      setConnError(null);
-
-      const names = ['products', 'sales', 'debts'];
-      names.forEach((name) => {
-        const unsub = subscribeCollection(
-          storeId,
-          name,
-          (rows) => {
-            if (name === 'products') setProducts(rows);
-            if (name === 'sales') setSales(rows);
-            if (name === 'debts') setDebts(rows);
-          },
-          (err) => {
-            setConnError(
-              err?.code === 'permission-denied'
-                ? 'Firebase rechazo la lectura. Revisa las reglas de Firestore.'
-                : 'Sin conexion con Firebase. Se muestran los datos locales.'
-            );
-          }
+    const unsubStore = subscribeStore(
+      storeId,
+      (s) => {
+        if (s) {
+          setStore({ ...DEFAULT_STORE, ...s });
+          setOnline(true);
+          setConnError(null);
+        } else {
+          setStore(DEFAULT_STORE);
+        }
+      },
+      (err) => {
+        setOnline(false);
+        setConnError(
+          err?.code === 'permission-denied'
+            ? 'Firebase rechazó la lectura. Revisa las reglas de Firestore.'
+            : 'Sin conexión con Firebase.'
         );
-        unsubs.current.push(unsub);
-      });
-    })();
+      }
+    );
+
+    const names = ['categories', 'records', 'debts'];
+    const setters = { categories: setCategories, records: setRecords, debts: setDebts };
+    const subs = names.map((name) =>
+      subscribeCollection(
+        storeId,
+        name,
+        (rows) => setters[name](rows),
+        (err) => {
+          if (err?.code === 'permission-denied') {
+            setConnError('Firebase rechazó la lectura. Revisa las reglas de Firestore.');
+          }
+        }
+      )
+    );
 
     return () => {
-      cancelled = true;
-      unsubs.current.forEach((u) => u && u());
-      unsubs.current = [];
+      unsubStore();
+      subs.forEach((u) => u && u());
     };
-  }, [ready, config, storeId]);
+  }, [ready, storeId, demoMode]);
 
-  // ---- API de escritura ----
+  // ---------- persistencia local (modo demo) ----------
+  const persistLocal = useCallback(async (name, rows) => {
+    localRef.current[name] = rows;
+    const key =
+      name === 'categories' ? KEYS.localCategories : name === 'records' ? KEYS.localRecords : KEYS.localDebts;
+    await AsyncStorage.setItem(key, JSON.stringify(rows));
+  }, []);
+
+  const setLocal = useCallback((name, rows) => {
+    if (name === 'categories') setCategories(rows);
+    if (name === 'records') setRecords(rows);
+    if (name === 'debts') setDebts(rows);
+  }, []);
+
+  // ---------- escritura genérica ----------
   const write = useCallback(
     async (name, action, payload) => {
-      const configured = isConfigured(config) && online;
-      if (configured) {
+      if (!demoMode && storeId) {
         try {
           if (action === 'add') return await addDocTo(storeId, name, payload);
           if (action === 'update') return await updateDocIn(storeId, name, payload.id, payload.data);
           if (action === 'delete') return await deleteDocIn(storeId, name, payload.id);
         } catch (e) {
-          console.warn('write firebase failed, fallback local', e);
+          console.warn('write firebase failed', e);
+          throw e;
         }
       }
-      // Respaldo local
+      // Modo demo / respaldo local
       const rows = [...(localRef.current[name] || [])];
       if (action === 'add') {
         const row = { id: uid(), ...payload, createdAt: new Date().toISOString() };
         rows.unshift(row);
         await persistLocal(name, rows);
-        if (name === 'products') setProducts(rows);
-        if (name === 'sales') setSales(rows);
-        if (name === 'debts') setDebts(rows);
+        setLocal(name, rows);
         return row.id;
       }
       if (action === 'update') {
         const idx = rows.findIndex((r) => r.id === payload.id);
         if (idx >= 0) rows[idx] = { ...rows[idx], ...payload.data };
         await persistLocal(name, rows);
-        if (name === 'products') setProducts(rows);
-        if (name === 'sales') setSales(rows);
-        if (name === 'debts') setDebts(rows);
+        setLocal(name, rows);
         return payload.id;
       }
       if (action === 'delete') {
         const next = rows.filter((r) => r.id !== payload.id);
         await persistLocal(name, next);
-        if (name === 'products') setProducts(next);
-        if (name === 'sales') setSales(next);
-        if (name === 'debts') setDebts(next);
+        setLocal(name, next);
         return payload.id;
       }
     },
-    [config, online, storeId, persistLocal]
+    [demoMode, storeId, persistLocal, setLocal]
   );
 
+  // ---------- auth ----------
+  const login = useCallback(async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      if (demoMode) {
+        const saved = await getItem(KEYS.demoUser, null);
+        const u = saved || {
+          uid: `demo-${uid()}`,
+          name: 'Dueño de la tienda',
+          email: 'demo@local',
+          photo: null,
+          demo: true,
+        };
+        await setItem(KEYS.demoUser, u);
+        setUser(u);
+        const savedStore = await getItem(KEYS.localStore, null);
+        const sid = await getItem(KEYS.storeId, null);
+        if (savedStore && sid) {
+          setStoreId(sid);
+          setStore({ ...DEFAULT_STORE, ...savedStore, hostUid: u.uid });
+        }
+        return u;
+      }
+      const fbUser = await signInWithGoogle();
+      return fbUser;
+    } catch (e) {
+      console.warn('login error', e);
+      const msg =
+        e?.code === 'auth/popup-closed-by-user'
+          ? 'Cerraste la ventana de Google antes de terminar.'
+          : e?.code === 'auth/unauthorized-domain'
+          ? 'Este dominio no está autorizado en Firebase Authentication.'
+          : e?.message || 'No se pudo iniciar sesión con Google.';
+      setAuthError(msg);
+      throw e;
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [demoMode]);
+
+  const logout = useCallback(async () => {
+    if (demoMode) {
+      await removeItem(KEYS.demoUser);
+      setUser(null);
+      return;
+    }
+    await fbLogout();
+    await removeItem(KEYS.storeId);
+    setUser(null);
+    setStoreId(null);
+    setStore(DEFAULT_STORE);
+  }, [demoMode]);
+
+  // ---------- tienda ----------
+  const isHost = !!user && !!store.hostUid && user.uid === store.hostUid;
+
+  // Crea la tienda: el usuario actual queda como anfitrión.
+  const createNewStore = useCallback(
+    async ({ name, accent, mode, logo, currency }) => {
+      if (!user) throw new Error('Necesitas iniciar sesión.');
+      const code = makeStoreCode();
+      const sid = demoMode ? `demo-${user.uid}` : `store_${code.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+      const data = {
+        name: name?.trim() || 'Mi Tienda',
+        accent: accent || 'indigo',
+        mode: mode || 'light',
+        logo: logo || null,
+        currency: currency || 'Bs',
+        hostUid: user.uid,
+        code,
+        members: { [user.uid]: { name: user.name, email: user.email, role: 'host' } },
+      };
+      if (demoMode) {
+        await setItem(KEYS.localStore, data);
+        await setItem(KEYS.storeId, sid);
+        setStore({ ...DEFAULT_STORE, ...data });
+        setStoreId(sid);
+        return sid;
+      }
+      await createStore(sid, data);
+      await setItem(KEYS.storeId, sid);
+      setStoreId(sid);
+      return sid;
+    },
+    [user, demoMode]
+  );
+
+  // Une a una tienda existente con su código.
+  const joinStore = useCallback(
+    async (code) => {
+      if (!user) throw new Error('Necesitas iniciar sesión.');
+      const clean = String(code || '').trim().toUpperCase();
+      if (!clean) throw new Error('Escribe el código de la tienda.');
+      const sid = `store_${clean.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+
+      if (demoMode) {
+        throw new Error('En modo demo no hay tiendas compartidas. Configura Firebase para unirte a otra tienda.');
+      }
+
+      const existing = await getStore(sid);
+      if (!existing) throw new Error('No existe ninguna tienda con ese código. Revísalo.');
+
+      await updateStore(sid, {
+        members: {
+          ...(existing.members || {}),
+          [user.uid]: { name: user.name, email: user.email, role: 'member' },
+        },
+      });
+      await setItem(KEYS.storeId, sid);
+      setStoreId(sid);
+      return sid;
+    },
+    [user, demoMode]
+  );
+
+  // Solo el anfitrión puede cambiar color, modo, nombre y logo.
+  const updateStoreSettings = useCallback(
+    async (patch) => {
+      if (!isHost) throw new Error('Solo el anfitrión puede cambiar el diseño de la tienda.');
+      const next = { ...store, ...patch };
+      if (demoMode) {
+        await setItem(KEYS.localStore, next);
+        setStore(next);
+        return;
+      }
+      await updateStore(storeId, patch);
+      setStore(next);
+    },
+    [isHost, store, demoMode, storeId]
+  );
+
+  // ---------- API de datos ----------
   const api = useMemo(
     () => ({
-      // productos
-      addProduct: (p) => write('products', 'add', p),
-      updateProduct: (id, data) => write('products', 'update', { id, data }),
-      deleteProduct: (id) => write('products', 'delete', { id }),
-      // ventas
-      addSale: (s) => write('sales', 'add', s),
-      deleteSale: (id) => write('sales', 'delete', { id }),
-      // deudas
-      addDebt: (d) => write('debts', 'add', d),
+      // categorías
+      addCategory: (name) => write('categories', 'add', { name: String(name).trim() }),
+      renameCategory: (id, name) => write('categories', 'update', { id, data: { name: String(name).trim() } }),
+      deleteCategory: (id) => write('categories', 'delete', { id }),
+
+      // registros: { categoryId, product, qty, total, date: 'YYYY-MM-DD' }
+      addRecord: (r) =>
+        write('records', 'add', {
+          categoryId: r.categoryId,
+          product: String(r.product).trim(),
+          qty: Number(r.qty) || 0,
+          total: Number(r.total) || 0,
+          date: r.date || todayKey(),
+          by: user?.name || '',
+        }),
+      updateRecord: (id, data) => write('records', 'update', { id, data }),
+      deleteRecord: (id) => write('records', 'delete', { id }),
+
+      // deudas: { product, qty, total, person }
+      addDebt: (d) =>
+        write('debts', 'add', {
+          product: String(d.product).trim(),
+          qty: Number(d.qty) || 0,
+          total: Number(d.total) || 0,
+          person: String(d.person || '').trim(),
+        }),
       updateDebt: (id, data) => write('debts', 'update', { id, data }),
       deleteDebt: (id) => write('debts', 'delete', { id }),
-      // ajustes
-      saveConfig: async (cfg) => {
-        await setItem(KEYS.firebase, cfg);
-        setConfig(cfg);
-      },
-      saveStore: async (id, name, cur) => {
-        await setItem(KEYS.storeId, id);
-        await setItem(KEYS.storeName, name);
-        await setItem(KEYS.currency, cur);
-        setStoreId(id);
-        setStoreName(name);
-        setCurrency(cur);
-        if (isConfigured(config)) {
-          try {
-            await setStoreMeta(id, { name, currency: cur });
-          } catch (e) {}
-        }
-      },
     }),
-    [write, config]
+    [write, user]
   );
 
   const value = {
     ready,
-    config,
+    demoMode,
+    user,
+    authBusy,
+    authError,
+    login,
+    logout,
     storeId,
-    storeName,
-    currency,
+    store,
+    isHost,
     online,
     connError,
-    products,
-    sales,
+    categories,
+    records,
     debts,
+    createNewStore,
+    joinStore,
+    updateStoreSettings,
     ...api,
   };
 

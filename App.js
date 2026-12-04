@@ -1,74 +1,137 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, SafeAreaView, StatusBar, Platform } from 'react-native';
+import { View, Text, StyleSheet, Pressable, SafeAreaView, StatusBar, Platform, Image } from 'react-native';
 import { StoreProvider, useStore } from './src/lib/StoreContext';
-import { colors, radius, shadow } from './src/theme';
-import ProductsScreen from './src/screens/ProductsScreen';
-import SalesScreen from './src/screens/SalesScreen';
+import { ThemeProvider, useTheme } from './src/lib/ThemeContext';
+import { radius } from './src/theme';
+import LoginScreen from './src/screens/LoginScreen';
+import OnboardingScreen from './src/screens/OnboardingScreen';
+import DayScreen from './src/screens/DayScreen';
+import CalendarScreen from './src/screens/CalendarScreen';
 import DebtsScreen from './src/screens/DebtsScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 
 const TABS = [
-  { key: 'products', label: 'Productos', icon: '📦' },
-  { key: 'sales', label: 'Ventas', icon: '🧾' },
+  { key: 'day', label: 'Hoy', icon: '🧾' },
+  { key: 'calendar', label: 'Calendario', icon: '📅' },
   { key: 'debts', label: 'Deudas', icon: '💳' },
-  { key: 'settings', label: 'Ajustes', icon: '\u2699\uFE0F' },
+  { key: 'settings', label: 'Ajustes', icon: '⚙️' },
 ];
 
 function Shell() {
-  const [tab, setTab] = useState('products');
-  const { storeName, online, ready } = useStore();
+  const { ready, user, storeId, store, demoMode } = useStore();
+  const { theme, shadow } = useTheme();
+  const [tab, setTab] = useState('day');
 
   if (!ready) {
     return (
-      <View style={[styles.root, { alignItems: 'center', justifyContent: 'center' }]}>
+      <View style={{ flex: 1, backgroundColor: theme.bg, alignItems: 'center', justifyContent: 'center' }}>
         <Text style={{ fontSize: 34, marginBottom: 10 }}>🏪</Text>
-        <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }}>Cargando Tienda Pro...</Text>
+        <Text style={{ fontSize: 15, fontWeight: '700', color: theme.text }}>Cargando Tienda Pro…</Text>
       </View>
     );
   }
 
-  return (
-    <SafeAreaView style={styles.root}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
+  if (!user) return <LoginScreen />;
+  if (!storeId) return <OnboardingScreen />;
 
-      <View style={styles.header}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-          <View style={styles.logo}>
-            <Text style={{ fontSize: 17 }}>🏪</Text>
-          </View>
-          <View style={{ marginLeft: 10, flex: 1 }}>
-            <Text style={styles.storeName} numberOfLines={1}>
-              {storeName}
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
+      <StatusBar barStyle={theme.statusBar === 'dark' ? 'dark-content' : 'light-content'} backgroundColor={theme.surface} />
+
+      {/* Header */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          backgroundColor: theme.surface,
+          borderBottomWidth: 1,
+          borderBottomColor: theme.border,
+        }}
+      >
+        <View
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: 12,
+            backgroundColor: theme.primarySoft,
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+          }}
+        >
+          {store.logo ? (
+            <Image source={{ uri: store.logo }} style={{ width: 40, height: 40 }} />
+          ) : (
+            <Text style={{ fontSize: 18 }}>🏪</Text>
+          )}
+        </View>
+        <View style={{ marginLeft: 10, flex: 1 }}>
+          <Text style={{ fontSize: 16, fontWeight: '800', color: theme.text, letterSpacing: -0.2 }} numberOfLines={1}>
+            {store.name || 'Mi Tienda'}
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+            <View
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: 3,
+                marginRight: 5,
+                backgroundColor: demoMode ? theme.warning : theme.success,
+              }}
+            />
+            <Text style={{ fontSize: 11, color: theme.textMuted, fontWeight: '600' }}>
+              {demoMode ? 'Modo demo' : 'Sincronizado'}
             </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
-              <View
-                style={[
-                  styles.dot,
-                  { backgroundColor: online ? colors.success : colors.warning },
-                ]}
-              />
-              <Text style={styles.statusText}>{online ? 'Sincronizado' : 'Modo local'}</Text>
-            </View>
           </View>
         </View>
       </View>
 
+      {/* Contenido */}
       <View style={{ flex: 1 }}>
-        {tab === 'products' && <ProductsScreen />}
-        {tab === 'sales' && <SalesScreen />}
+        {tab === 'day' && <DayScreen onOpenCalendar={() => setTab('calendar')} />}
+        {tab === 'calendar' && <CalendarScreen />}
         {tab === 'debts' && <DebtsScreen />}
         {tab === 'settings' && <SettingsScreen />}
       </View>
 
-      <View style={styles.tabBar}>
+      {/* Tab bar */}
+      <View
+        style={{
+          flexDirection: 'row',
+          backgroundColor: theme.surface,
+          borderTopWidth: 1,
+          borderTopColor: theme.border,
+          paddingTop: 6,
+          paddingBottom: Platform.OS === 'ios' ? 22 : 8,
+          ...shadow.card,
+        }}
+      >
         {TABS.map((t) => {
           const active = tab === t.key;
           return (
-            <Pressable key={t.key} onPress={() => setTab(t.key)} style={styles.tabItem}>
-              <View style={[styles.tabIconWrap, active && styles.tabIconActive]}>
+            <Pressable key={t.key} onPress={() => setTab(t.key)} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+              <View
+                style={{
+                  width: 40,
+                  height: 26,
+                  borderRadius: 13,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: active ? theme.primarySoft : 'transparent',
+                }}
+              >
                 <Text style={{ fontSize: 17, opacity: active ? 1 : 0.55 }}>{t.icon}</Text>
               </View>
-              <Text style={[styles.tabLabel, active && { color: colors.primary, fontWeight: '800' }]}>
+              <Text
+                style={{
+                  fontSize: 10.5,
+                  color: active ? theme.primary : theme.textMuted,
+                  fontWeight: active ? '800' : '600',
+                  marginTop: 2,
+                }}
+              >
                 {t.label}
               </Text>
             </Pressable>
@@ -79,53 +142,20 @@ function Shell() {
   );
 }
 
-export default function App() {
+// Puente: lee el tema del store y lo publica al ThemeProvider
+function Themed() {
+  const { store } = useStore();
   return (
-    <StoreProvider>
+    <ThemeProvider accentKey={store.accent || 'indigo'} mode={store.mode || 'light'}>
       <Shell />
-    </StoreProvider>
+    </ThemeProvider>
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  logo: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  storeName: { fontSize: 16, fontWeight: '800', color: colors.text, letterSpacing: -0.2 },
-  dot: { width: 6, height: 6, borderRadius: 3, marginRight: 5 },
-  statusText: { fontSize: 11, color: colors.textMuted, fontWeight: '600' },
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: 6,
-    paddingBottom: Platform.OS === 'ios' ? 22 : 8,
-    ...shadow.card,
-  },
-  tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  tabIconWrap: {
-    width: 40,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabIconActive: { backgroundColor: colors.primarySoft },
-  tabLabel: { fontSize: 10.5, color: colors.textMuted, fontWeight: '600', marginTop: 2 },
-});
+export default function App() {
+  return (
+    <StoreProvider>
+      <Themed />
+    </StoreProvider>
+  );
+}

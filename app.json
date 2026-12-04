@@ -2,10 +2,10 @@
   "expo": {
     "name": "Tienda Pro",
     "slug": "tienda-pro",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "newArchEnabled": false,
     "splash": {
       "image": "./assets/icon.png",
@@ -19,12 +19,17 @@
     },
     "android": {
       "package": "com.tiendapro.app",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#4F46E5"
       },
-      "permissions": ["CAMERA", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"]
+      "permissions": [
+        "CAMERA",
+        "READ_MEDIA_IMAGES",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -35,8 +40,14 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "La app necesita acceso a tus fotos para agregar imagenes de productos.",
-          "cameraPermission": "La app necesita acceso a la camara para tomar fotos de productos."
+          "photosPermission": "Tienda Pro necesita acceso a tus fotos para poner el logo de la tienda y las fotos de los productos.",
+          "cameraPermission": "Tienda Pro necesita la cámara para tomar la foto del producto."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Tienda Pro no graba audio; este permiso no se usa."
         }
       ]
     ]

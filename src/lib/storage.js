@@ -1,14 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const KEYS = {
-  firebase: '@tienda/firebaseConfig',
+export const KEYS = {
   storeId: '@tienda/storeId',
-  storeName: '@tienda/storeName',
-  currency: '@tienda/currency',
-  localProducts: '@tienda/local/products',
-  localSales: '@tienda/local/sales',
+  localStore: '@tienda/local/store',
+  localCategories: '@tienda/local/categories',
+  localRecords: '@tienda/local/records',
   localDebts: '@tienda/local/debts',
-  authRequired: '@tienda/authRequired',
+  demoUser: '@tienda/demoUser',
 };
 
 export async function getItem(key, fallback = null) {
@@ -35,5 +33,3 @@ export async function removeItem(key) {
     await AsyncStorage.removeItem(key);
   } catch (e) {}
 }
-
-export { KEYS };
