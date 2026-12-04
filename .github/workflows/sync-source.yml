@@ -29,6 +29,7 @@ jobs:
           unzip -l /tmp/src.zip | tail -3
           rm -rf /tmp/src && mkdir -p /tmp/src
           unzip -q /tmp/src.zip -d /tmp/src
+          rm -rf /tmp/src/.github
           ls -la /tmp/src | head -20
 
       - name: Replace tree (preserve .github)
