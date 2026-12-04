@@ -1,0 +1,47 @@
+name: Sync source
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_url:
+        description: 'URL publica del ZIP con el codigo'
+        required: true
+      message:
+        description: 'Mensaje del commit'
+        required: false
+        default: 'Sync source'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download and extract
+        run: |
+          curl -sL -o /tmp/src.zip "${{ inputs.zip_url }}"
+          ls -lh /tmp/src.zip
+          unzip -l /tmp/src.zip | tail -3
+          rm -rf /tmp/src && mkdir -p /tmp/src
+          unzip -q /tmp/src.zip -d /tmp/src
+          ls -la /tmp/src | head -20
+
+      - name: Replace tree (preserve .github)
+        run: |
+          find . -mindepth 1 -maxdepth 1 ! -name '.git' ! -name '.github' -exec rm -rf {} +
+          cp -r /tmp/src/. .
+          ls -la | head -20
+
+      - name: Commit and push
+        run: |
+          git config user.name "tienda-pro-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "Sin cambios"; exit 0; fi
+          git commit -m "${{ inputs.message }}"
+          git push origin HEAD:main
