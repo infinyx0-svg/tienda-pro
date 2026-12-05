@@ -31,9 +31,11 @@ export function buildDebtsHTML({ debts, store, title = 'LISTA DE DEUDAS' }) {
       (d, i) => `
       <tr class="${i % 2 === 1 ? 'alt' : ''}">
         <td class="c idx">${i + 1}</td>
-        <td>${esc(d.product)}</td>
+        <td>${esc(d.product)}${d.person ? `<div class="person">Deudor: ${esc(d.person)}</div>` : ''}</td>
         <td class="c">${esc(d.qty)}</td>
+        <td class="r">${esc(money(d.unitPrice ?? d.price ?? (Number(d.qty) ? Number(d.total) / Number(d.qty) : d.total), currency))}</td>
         <td class="r b">${esc(money(d.total, currency))}</td>
+        <td class="c time">${esc(dateLabel(d.recordedAt || d.createdAt) || 'Sin fecha registrada')}</td>
       </tr>`
     )
     .join('');
@@ -43,7 +45,7 @@ export function buildDebtsHTML({ debts, store, title = 'LISTA DE DEUDAS' }) {
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${esc(title)}</title>
 <style>
-  @page { size: A4; margin: 14mm; }
+  @page { size: A4 landscape; margin: 12mm; }
   * { box-sizing: border-box; }
   body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
          color: #111827; margin: 0; font-size: 13px; }
@@ -63,8 +65,10 @@ export function buildDebtsHTML({ debts, store, title = 'LISTA DE DEUDAS' }) {
              text-transform: uppercase; padding: 10px 9px; text-align: left;
              border-right: 1px solid rgba(255,255,255,0.25); }
   thead th:last-child { border-right: 0; }
-  tbody td { padding: 9px; border-bottom: 1px solid #E4E7F0; border-right: 1px solid #E4E7F0;
-             font-size: 12.5px; }
+  tbody td { padding: 8px 7px; border-bottom: 1px solid #E4E7F0; border-right: 1px solid #E4E7F0;
+             font-size: 11.5px; vertical-align: top; }
+  .person { color: #596579; font-size: 10px; margin-top: 3px; }
+  td.time { font-size: 10px; white-space: nowrap; }
   tbody td:last-child { border-right: 0; }
   tbody tr.alt { background: ${stripe}; }
   tbody tr:last-child td { border-bottom: 0; }
@@ -78,13 +82,13 @@ export function buildDebtsHTML({ debts, store, title = 'LISTA DE DEUDAS' }) {
 </style></head>
 <body>
   <div class="head">
-    ${logo ? `<img class="logo" src="${logo}" alt="logo" />` : `<div class="logo-ph">${esc((store?.name || 'T').charAt(0).toUpperCase())}</div>`}
+    ${logo ? `<img class="logo" src="${esc(logo)}" alt="logo" />` : `<div class="logo-ph">${esc((store?.name || 'T').charAt(0).toUpperCase())}</div>`}
     <div>
       <div class="brand">${esc(store?.name || 'Mi Tienda')}<small>${esc(title)}</small></div>
     </div>
     <div class="meta">
-      <div>${esc(dateLabel(new Date().toISOString()))}</div>
-      <div>${debts.length} registro(s)</div>
+      <div>Impreso: ${esc(dateLabel(new Date().toISOString()))}</div>
+      <div>${debts.length} deuda(s)</div>
     </div>
   </div>
 
@@ -92,17 +96,21 @@ export function buildDebtsHTML({ debts, store, title = 'LISTA DE DEUDAS' }) {
     <thead>
       <tr>
         <th class="c" style="width:34px">#</th>
-        <th>Producto</th>
-        <th class="c" style="width:70px">Cantidad</th>
-        <th class="r" style="width:120px">Total</th>
+        <th>Producto / persona</th>
+        <th class="c" style="width:52px">Cant.</th>
+        <th class="r" style="width:90px">Precio unit.</th>
+        <th class="r" style="width:95px">Total</th>
+        <th class="c" style="width:118px">Anotada</th>
       </tr>
     </thead>
-    <tbody>${rows || '<tr><td colspan="4" class="c" style="padding:22px;color:#6B7280">Sin deudas anotadas</td></tr>'}</tbody>
+    <tbody>${rows || '<tr><td colspan="6" class="c" style="padding:22px;color:#6B7280">Sin deudas anotadas</td></tr>'}</tbody>
     <tfoot>
       <tr>
         <td colspan="2">TOTAL GENERAL</td>
         <td class="c">${totalQty}</td>
+        <td></td>
         <td class="r">${esc(money(total, currency))}</td>
+        <td></td>
       </tr>
     </tfoot>
   </table>

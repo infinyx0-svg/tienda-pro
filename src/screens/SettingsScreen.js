@@ -322,7 +322,7 @@ export default function SettingsScreen() {
       <Button title="Cerrar sesión" variant="outline" onPress={logout} />
 
       <Text style={{ textAlign: 'center', fontSize: 11, color: theme.textFaint, marginTop: 20 }}>
-        Tienda Pro v2.0.0
+        Tienda Pro v2.1.0
       </Text>
     </ScrollView>
   );

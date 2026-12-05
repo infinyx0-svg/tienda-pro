@@ -3,7 +3,7 @@ import { View, Text, ScrollView, Pressable, Alert, Platform, Image } from 'react
 import { useStore } from '../lib/StoreContext';
 import { useTheme } from '../lib/ThemeContext';
 import { Button, Card, Field, Badge, EmptyState, Sheet, Divider } from '../components/ui';
-import { money, num, todayKey, prettyDay, dayKey } from '../lib/format';
+import { money, num, isNumericInput, lineTotal, todayKey, prettyDay, dayKey } from '../lib/format';
 import { playCashSound } from '../lib/sound';
 import { radius } from '../theme';
 
@@ -17,7 +17,7 @@ export default function DayScreen({ onOpenCalendar }) {
   const [newCat, setNewCat] = useState('');
   const [product, setProduct] = useState('');
   const [qty, setQty] = useState('1');
-  const [total, setTotal] = useState('');
+  const [unitPrice, setUnitPrice] = useState('');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState(null);
 
@@ -44,7 +44,7 @@ export default function DayScreen({ onOpenCalendar }) {
   function openNew() {
     setProduct('');
     setQty('1');
-    setTotal('');
+    setUnitPrice('');
     setErr(null);
     setSheet(true);
   }
@@ -53,6 +53,16 @@ export default function DayScreen({ onOpenCalendar }) {
     setErr(null);
     if (!product.trim()) {
       setErr('Escribe el nombre del producto.');
+      return;
+    }
+    const quantity = num(qty);
+    const price = num(unitPrice);
+    if (quantity <= 0) {
+      setErr('La cantidad debe ser mayor que cero.');
+      return;
+    }
+    if (!isNumericInput(unitPrice) || price < 0) {
+      setErr('Escribe un precio unitario válido (cero o mayor).');
       return;
     }
     if (!activeCat && categories.length === 0) {
@@ -64,8 +74,9 @@ export default function DayScreen({ onOpenCalendar }) {
       await addRecord({
         categoryId: activeCat || categories[0]?.id,
         product,
-        qty: num(qty),
-        total: num(total),
+        qty: quantity,
+        unitPrice: price,
+        total: lineTotal(quantity, price),
         date: today,
       });
       await playCashSound();
@@ -311,11 +322,10 @@ export default function DayScreen({ onOpenCalendar }) {
                   <Text style={{ fontSize: 13.5, fontWeight: '700', color: theme.text }} numberOfLines={1}>
                     {r.product}
                   </Text>
-                  {!activeCat ? (
-                    <Text style={{ fontSize: 10.5, color: theme.textFaint, marginTop: 2 }}>
-                      {categories.find((c) => c.id === r.categoryId)?.name || 'Sin categoría'}
-                    </Text>
-                  ) : null}
+                  <Text style={{ fontSize: 10.5, color: theme.textFaint, marginTop: 2 }}>
+                    {!activeCat ? `${categories.find((c) => c.id === r.categoryId)?.name || 'Sin categoría'} · ` : ''}
+                    Unitario: {money(r.unitPrice ?? (num(r.qty) ? num(r.total) / num(r.qty) : 0), store.currency)}
+                  </Text>
                 </View>
                 <Text style={{ width: 52, textAlign: 'center', fontSize: 13, color: theme.text }}>
                   {r.qty}
@@ -425,18 +435,21 @@ export default function DayScreen({ onOpenCalendar }) {
             label="CANTIDAD"
             value={qty}
             onChangeText={setQty}
-            keyboardType="number-pad"
+            keyboardType="decimal-pad"
             style={{ flex: 1, marginRight: 10 }}
           />
           <Field
-            label={`TOTAL (${store.currency})`}
-            value={total}
-            onChangeText={setTotal}
+            label={`PRECIO UNITARIO (${store.currency})`}
+            value={unitPrice}
+            onChangeText={setUnitPrice}
             keyboardType="decimal-pad"
-            placeholder="0.00"
+            placeholder="0,00"
             style={{ flex: 1.4 }}
           />
         </View>
+        <Text style={{ color: theme.primary, fontWeight: '800', marginTop: -8, marginBottom: 12 }}>
+          Total calculado: {money(lineTotal(qty, unitPrice), store.currency)}
+        </Text>
 
         {err ? (
           <View style={{ backgroundColor: theme.dangerSoft, padding: 11, borderRadius: radius.sm }}>

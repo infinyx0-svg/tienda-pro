@@ -3,7 +3,8 @@ import { View, Text, ScrollView, Pressable, Alert, Platform } from 'react-native
 import { useStore } from '../lib/StoreContext';
 import { useTheme } from '../lib/ThemeContext';
 import { Button, Card, Field, EmptyState, Sheet } from '../components/ui';
-import { money, num } from '../lib/format';
+import { money, num, isNumericInput, lineTotal, roundMoney, dateLabel } from '../lib/format';
+import { playCashSound } from '../lib/sound';
 import { buildDebtsHTML, printHTML, sharePDF } from '../lib/pdf';
 import { radius } from '../theme';
 
@@ -16,7 +17,7 @@ export default function DebtsScreen() {
   const [person, setPerson] = useState('');
   const [product, setProduct] = useState('');
   const [qty, setQty] = useState('1');
-  const [total, setTotal] = useState('');
+  const [unitPrice, setUnitPrice] = useState('');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState(null);
 
@@ -28,7 +29,7 @@ export default function DebtsScreen() {
     setPerson('');
     setProduct('');
     setQty('1');
-    setTotal('');
+    setUnitPrice('');
     setErr(null);
     setSheet(true);
   }
@@ -38,7 +39,7 @@ export default function DebtsScreen() {
     setPerson(d.person || '');
     setProduct(d.product || '');
     setQty(String(d.qty ?? 1));
-    setTotal(String(d.total ?? ''));
+    setUnitPrice(String(d.unitPrice ?? d.price ?? (num(d.qty) ? roundMoney(num(d.total) / num(d.qty)) : d.total ?? '')));
     setErr(null);
     setSheet(true);
   }
@@ -49,11 +50,36 @@ export default function DebtsScreen() {
       setErr('Escribe el producto.');
       return;
     }
+    const quantity = num(qty);
+    const price = num(unitPrice);
+    if (quantity <= 0) {
+      setErr('La cantidad debe ser mayor que cero.');
+      return;
+    }
+    if (!isNumericInput(unitPrice) || price < 0) {
+      setErr('Escribe un precio unitario válido (cero o mayor).');
+      return;
+    }
     setSaving(true);
     try {
-      const data = { product, qty: num(qty), total: num(total), person };
+      const legacyPrice = editing && editing.unitPrice == null && editing.price == null
+        ? roundMoney(num(editing.total) / (num(editing.qty) || 1))
+        : null;
+      const untouchedLegacyAmount = legacyPrice !== null
+        && quantity === num(editing.qty)
+        && price === legacyPrice;
+      const data = {
+        product: product.trim(),
+        qty: quantity,
+        unitPrice: price,
+        total: untouchedLegacyAmount ? num(editing.total) : lineTotal(quantity, price),
+        person,
+      };
       if (editing) await updateDebt(editing.id, data);
-      else await addDebt(data);
+      else {
+        await addDebt(data);
+        await playCashSound();
+      }
       setSheet(false);
     } catch (e) {
       setErr(e?.message || 'No se pudo guardar la deuda.');
@@ -210,9 +236,9 @@ export default function DebtsScreen() {
                   <Text style={{ fontSize: 13.5, fontWeight: '700', color: theme.text }} numberOfLines={1}>
                     {d.product}
                   </Text>
-                  {d.person ? (
-                    <Text style={{ fontSize: 10.5, color: theme.textFaint, marginTop: 2 }}>{d.person}</Text>
-                  ) : null}
+                  <Text style={{ fontSize: 10.5, color: theme.textFaint, marginTop: 2 }}>
+                    {d.person ? `${d.person} · ` : ''}Unitario: {money(d.unitPrice ?? (num(d.qty) ? num(d.total) / num(d.qty) : 0), store.currency)} · {dateLabel(d.recordedAt || d.createdAt) || 'Sin fecha registrada'}
+                  </Text>
                 </View>
                 <Text style={{ width: 46, textAlign: 'center', fontSize: 13, color: theme.text }}>{d.qty}</Text>
                 <Text style={{ width: 88, textAlign: 'right', fontSize: 13.5, fontWeight: '800', color: theme.text }}>
@@ -278,18 +304,21 @@ export default function DebtsScreen() {
             label="CANTIDAD"
             value={qty}
             onChangeText={setQty}
-            keyboardType="number-pad"
+            keyboardType="decimal-pad"
             style={{ flex: 1, marginRight: 10 }}
           />
           <Field
-            label={`TOTAL (${store.currency})`}
-            value={total}
-            onChangeText={setTotal}
+            label={`PRECIO UNITARIO (${store.currency})`}
+            value={unitPrice}
+            onChangeText={setUnitPrice}
             keyboardType="decimal-pad"
-            placeholder="0.00"
+            placeholder="0,00"
             style={{ flex: 1.4 }}
           />
         </View>
+        <Text style={{ color: theme.primary, fontWeight: '800', marginTop: -8, marginBottom: 12 }}>
+          Total calculado: {money(lineTotal(qty, unitPrice), store.currency)}
+        </Text>
         <Field
           label="PERSONA (OPCIONAL)"
           value={person}

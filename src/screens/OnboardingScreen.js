@@ -193,13 +193,13 @@ export default function OnboardingScreen() {
             </Text>
             <Text style={{ fontSize: 12.5, color: theme.textMuted, lineHeight: 19, marginBottom: 14 }}>
               Pídeselo al dueño de la tienda. Se ve en Ajustes, con la forma{' '}
-              <Text style={{ fontWeight: '800' }}>TIENDA-XXXX</Text>.
+              <Text style={{ fontWeight: '800' }}>TIENDA-XXXXXX</Text>.
             </Text>
             <Field
               label="CÓDIGO"
               value={code}
               onChangeText={(t) => setCode(t.toUpperCase())}
-              placeholder="TIENDA-4F2A"
+              placeholder="TIENDA-AB12CD"
               autoFocus
             />
             {demoMode ? (

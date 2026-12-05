@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getFirestore,
@@ -16,6 +17,8 @@ import {
 } from 'firebase/firestore';
 import {
   getAuth,
+  initializeAuth,
+  getReactNativePersistence,
   onAuthStateChanged,
   signOut,
   GoogleAuthProvider,
@@ -39,7 +42,16 @@ export function initFirebase() {
   try {
     app = getApps().length ? getApp() : initializeApp(firebaseConfig);
     db = getFirestore(app);
-    auth = getAuth(app);
+    if (Platform.OS === 'web') {
+      auth = getAuth(app);
+    } else {
+      try {
+        auth = initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) });
+      } catch (e) {
+        // La instancia puede existir si el módulo se recargó en desarrollo.
+        auth = getAuth(app);
+      }
+    }
     // Persistencia offline: si se cae el internet, la app sigue mostrando datos.
     if (Platform.OS !== 'web') {
       enableIndexedDbPersistence(db).catch(() => {});
@@ -138,11 +150,51 @@ export async function getStore(storeId) {
 
 export async function createStore(storeId, data) {
   if (!db) throw new Error('Firebase no está configurado.');
-  await setDoc(
-    doc(db, 'stores', storeId),
-    { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() },
-    { merge: true }
-  );
+  await setDoc(doc(db, 'stores', storeId), {
+    ...data,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  // Registro privado del dueño, también usado por las reglas para validar acceso.
+  await setDoc(doc(db, 'stores', storeId, 'members', data.hostUid), {
+    uid: data.hostUid,
+    name: data.members?.[data.hostUid]?.name || '',
+    email: data.members?.[data.hostUid]?.email || '',
+    role: 'host',
+    joinedAt: serverTimestamp(),
+  });
+}
+
+/**
+ * Crea la membresía solo si el código coincide con el de la tienda según Firestore Rules.
+ * No necesita leer información de la tienda antes de demostrar que conoce el código.
+ */
+export async function joinStoreByCode(storeId, code, member) {
+  if (!db) throw new Error('Firebase no está configurado.');
+  const ref = doc(db, 'stores', storeId, 'members', member.uid);
+  const existing = await getDoc(ref);
+  if (existing.exists()) {
+    const data = existing.data();
+    if (data.role === 'host' || data.inviteCode === code) return getStore(storeId);
+    throw new Error('Esta cuenta ya está vinculada a otra invitación para esta tienda.');
+  }
+  try {
+    await setDoc(ref, {
+      uid: member.uid,
+      name: member.name || '',
+      email: member.email || '',
+      role: 'member',
+      inviteCode: code,
+      joinedAt: serverTimestamp(),
+    });
+  } catch (e) {
+    // Idempotencia ante dos dispositivos de la misma cuenta uniéndose a la vez.
+    const after = await getDoc(ref).catch(() => null);
+    if (!after?.exists() || after.data()?.inviteCode !== code) throw e;
+  }
+  const store = await getStore(storeId);
+  if (!store || store.code !== code) throw new Error('No existe una tienda con ese código. Revísalo.');
+  return store;
 }
 
 export async function updateStore(storeId, data) {

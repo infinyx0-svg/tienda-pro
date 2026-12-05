@@ -18,13 +18,14 @@ import {
   subscribeStore,
   getStore,
   createStore,
+  joinStoreByCode,
   updateStore,
   subscribeCollection,
   addDocTo,
   updateDocIn,
   deleteDocIn,
 } from './firebase';
-import { uid, makeStoreCode, todayKey } from './format';
+import { uid, makeStoreCode, todayKey, num, lineTotal, roundMoney } from './format';
 
 const StoreCtx = createContext(null);
 
@@ -55,6 +56,7 @@ export function StoreProvider({ children }) {
   const [debts, setDebts] = useState([]);
 
   const unsubs = useRef([]);
+  const authUidRef = useRef(null);
   const localRef = useRef({ categories: [], records: [], debts: [] });
   const demoMode = !isConfigured();
 
@@ -92,9 +94,23 @@ export function StoreProvider({ children }) {
         return;
       }
       const unsub = watchAuth(async (fbUser) => {
+        const nextUid = fbUser?.uid || null;
+        if (authUidRef.current && authUidRef.current !== nextUid) {
+          setStoreId(null);
+          setStore({ ...DEFAULT_STORE });
+          setCategories([]);
+          setRecords([]);
+          setDebts([]);
+          await removeItem(KEYS.storeId);
+        }
+        authUidRef.current = nextUid;
         if (!fbUser) {
           setUser(null);
           setStoreId(null);
+          setStore({ ...DEFAULT_STORE });
+          setCategories([]);
+          setRecords([]);
+          setDebts([]);
           setReady(true);
           return;
         }
@@ -150,9 +166,17 @@ export function StoreProvider({ children }) {
         setOnline(false);
         setConnError(
           err?.code === 'permission-denied'
-            ? 'Firebase rechazó la lectura. Revisa las reglas de Firestore.'
+            ? 'Esta cuenta aún no está vinculada a la tienda. Únete otra vez con el código compartido por el anfitrión.'
             : 'Sin conexión con Firebase.'
         );
+        if (err?.code === 'permission-denied') {
+          setStoreId(null);
+          removeItem(KEYS.storeId);
+          setStore({ ...DEFAULT_STORE });
+          setCategories([]);
+          setRecords([]);
+          setDebts([]);
+        }
       }
     );
 
@@ -281,7 +305,11 @@ export function StoreProvider({ children }) {
     await removeItem(KEYS.storeId);
     setUser(null);
     setStoreId(null);
-    setStore(DEFAULT_STORE);
+    setStore({ ...DEFAULT_STORE });
+    setCategories([]);
+    setRecords([]);
+    setDebts([]);
+    localRef.current = { categories: [], records: [], debts: [] };
   }, [demoMode]);
 
   // ---------- tienda ----------
@@ -291,7 +319,7 @@ export function StoreProvider({ children }) {
   const createNewStore = useCallback(
     async ({ name, accent, mode, logo, currency }) => {
       if (!user) throw new Error('Necesitas iniciar sesión.');
-      const code = makeStoreCode();
+      const code = await makeStoreCode();
       const sid = demoMode ? `demo-${user.uid}` : `store_${code.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
       const data = {
         name: name?.trim() || 'Mi Tienda',
@@ -312,6 +340,9 @@ export function StoreProvider({ children }) {
       }
       await createStore(sid, data);
       await setItem(KEYS.storeId, sid);
+      setCategories([]);
+      setRecords([]);
+      setDebts([]);
       setStoreId(sid);
       return sid;
     },
@@ -330,16 +361,19 @@ export function StoreProvider({ children }) {
         throw new Error('En modo demo no hay tiendas compartidas. Configura Firebase para unirte a otra tienda.');
       }
 
-      const existing = await getStore(sid);
-      if (!existing) throw new Error('No existe ninguna tienda con ese código. Revísalo.');
-
-      await updateStore(sid, {
-        members: {
-          ...(existing.members || {}),
-          [user.uid]: { name: user.name, email: user.email, role: 'member' },
-        },
-      });
+      try {
+        const existing = await joinStoreByCode(sid, clean, user);
+        if (!existing) throw new Error('No existe ninguna tienda con ese código. Revísalo.');
+      } catch (e) {
+        if (e?.code === 'permission-denied') {
+          throw new Error('El código no es válido o la tienda ya no está disponible. Revísalo.');
+        }
+        throw e;
+      }
       await setItem(KEYS.storeId, sid);
+      setCategories([]);
+      setRecords([]);
+      setDebts([]);
       setStoreId(sid);
       return sid;
     },
@@ -371,26 +405,36 @@ export function StoreProvider({ children }) {
       deleteCategory: (id) => write('categories', 'delete', { id }),
 
       // registros: { categoryId, product, qty, total, date: 'YYYY-MM-DD' }
-      addRecord: (r) =>
-        write('records', 'add', {
+      addRecord: (r) => {
+        const qty = num(r.qty);
+        const unitPrice = roundMoney(r.unitPrice ?? r.price ?? (qty ? num(r.total) / qty : 0));
+        return write('records', 'add', {
           categoryId: r.categoryId,
           product: String(r.product).trim(),
-          qty: Number(r.qty) || 0,
-          total: Number(r.total) || 0,
+          qty,
+          unitPrice,
+          total: lineTotal(qty, unitPrice),
           date: r.date || todayKey(),
+          recordedAt: r.recordedAt || new Date().toISOString(),
           by: user?.name || '',
-        }),
+        });
+      },
       updateRecord: (id, data) => write('records', 'update', { id, data }),
       deleteRecord: (id) => write('records', 'delete', { id }),
 
       // deudas: { product, qty, total, person }
-      addDebt: (d) =>
-        write('debts', 'add', {
+      addDebt: (d) => {
+        const qty = num(d.qty);
+        const unitPrice = roundMoney(d.unitPrice ?? d.price ?? (qty ? num(d.total) / qty : 0));
+        return write('debts', 'add', {
           product: String(d.product).trim(),
-          qty: Number(d.qty) || 0,
-          total: Number(d.total) || 0,
+          qty,
+          unitPrice,
+          total: lineTotal(qty, unitPrice),
           person: String(d.person || '').trim(),
-        }),
+          recordedAt: d.recordedAt || new Date().toISOString(),
+        });
+      },
       updateDebt: (id, data) => write('debts', 'update', { id, data }),
       deleteDebt: (id) => write('debts', 'delete', { id }),
     }),
